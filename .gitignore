@@ -3,3 +3,4 @@ __pycache__/
 trades_backtest.csv
 curva_capital.png
 dados/
+registo_robo.csv
