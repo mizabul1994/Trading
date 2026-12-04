@@ -184,8 +184,9 @@ const sfx = {
 
 /* ---------- Estado ---------- */
 const BEST_KEY = 'feiticos_halloween_best';
+function loadBest(){ try{ return +(localStorage.getItem(BEST_KEY)||0) || 0; }catch(e){ return 0; } }
 const G = {
-  state:'menu', paused:false, score:0, lives:5, wave:0, combo:0, best:+(localStorage.getItem(BEST_KEY)||0),
+  state:'menu', paused:false, score:0, lives:5, wave:0, combo:0, best:loadBest(),
   enemies:[], parts:[], texts:[], beams:[], fades:[], castFx:[],
   spawnQ:[], spawnT:0, banner:null, shake:0, power:0, t:0, stroke:null, hurtT:0, castT:0, nextWaveT:0,
 };
