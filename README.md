@@ -60,3 +60,61 @@ data
 - `curva_capital.png`: a curva de capital (com `--grafico`).
 
 > Ferramenta de estudo. Os resultados passados não garantem resultados futuros, e com menos de 30 trades a amostra não prova nada.
+
+## Robô de sinais US100 (`robo_us100.py`)
+
+Segue o Nasdaq 100 em velas de 5 minutos e, quando aparece um setup válido (ORB, pullback ao VWAP ou falso rompimento de PDH/PDL), envia o **ticket da ordem no formato da app** ("US Tech 100 NAS"): tipo, comprar/vender, quantidade, realizar ganhos e stop loss, já dividido em duas ordens (alvo 1 em +1R e alvo 2 em +2R). Depois acompanha o trade e avisa:
+
+- 📊 níveis do dia quando o opening range fecha (viés, PDH/PDL, range, VWAP);
+- 🟢/🔴 ordem a colocar;
+- ✅ +1R atingido → subir o stop da ordem 2 para a entrada;
+- 💰/❌ saída (alvo 2, stop, stop na entrada ou fecho do dia);
+- 🛑 limite diário (2 perdas seguidas ou −4%);
+- ⚪ sinais "fora das regras" (ficam no ecrã e no registo, não vão para o telemóvel).
+
+> O Banco BiG não tem API para ordens automáticas: **o robô não coloca ordens**. Envia-te o plano e és tu que carregas em "Colocar ordem" na app.
+
+**Regras (além das do backtest)**
+- Nada abre antes das 15:00 de Lisboa (30 min depois da abertura de NY) nem depois das 16:30 (`--tarde` junta a power hour, 19:30–20:50).
+- Sem entradas se alguma das últimas 3 velas de 5m tiver mais de 40 pts (`--amplitude-max`).
+- Sem entradas 15 min antes/depois de notícias de impacto alto (`--noticias`).
+- Nos shorts, o Realizar ganhos fica 4 pts acima do alvo (a ordem de fecho é uma compra ao preço mais alto).
+- O ticket diz até onde ainda se pode entrar (15 pts desde o sinal); mais longe, não entrar.
+- As perdas seguidas e o −4% contam os trades que o robô segue, assumindo que entraste em todos os sinais.
+
+### Usar
+```bash
+pip install -r requirements.txt yfinance
+
+# Ver o robô a trabalhar num dia sintético
+python robo_us100.py --demo --replay
+
+# Rever um dia real a partir de um CSV (Dukascopy, TradingView...)
+python robo_us100.py --csv dados/us100_5m.csv --tz UTC --replay --dia 2026-11-20
+
+# Ao vivo: liga antes das 14:30 e deixa a correr
+python robo_us100.py --yahoo ^NDX --capital 5000 --noticias noticias.csv
+
+# Com o futuro NQ (dá dados fora de horas), convertido para o CFD
+python robo_us100.py --yahoo NQ=F --ajuste -55
+```
+
+`--ajuste` soma pontos a todos os preços para os pôr ao nível do CFD. Calibra-o com um print da app: diferença = preço do US100 na app − preço da fonte. Os dados do Yahoo podem chegar com atraso; confirma sempre o preço na app antes de colocar a ordem.
+
+### Alertas no telemóvel (Telegram)
+1. No Telegram, fala com o **@BotFather** → `/newbot` → guarda o token.
+2. Manda uma mensagem ao teu bot e abre `https://api.telegram.org/bot<TOKEN>/getUpdates` para ver o teu `chat.id`.
+3. Corre o robô com:
+```bash
+export TELEGRAM_TOKEN="o_teu_token"
+export TELEGRAM_CHAT_ID="o_teu_chat_id"
+python robo_us100.py --yahoo ^NDX
+```
+
+### Registo
+Cada sinal (entrado ou fora das regras) e cada saída ficam em `registo_robo.csv`, pronto para passar para o Diário de Trading (Execução = Simulado / Fora das regras).
+
+### Testes
+```bash
+python -m pytest -q
+```
