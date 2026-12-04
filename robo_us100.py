@@ -37,6 +37,7 @@ from __future__ import annotations
 import argparse
 import csv
 import os
+import re
 import sys
 import time as relogio
 import urllib.parse
@@ -49,7 +50,7 @@ import numpy as np
 import pandas as pd
 
 from backtest_us100 import (FIM_OR, LISBOA, NY, Config, _arredondar_qtd, _gerir, _sinal,
-                            carregar_csv, carregar_noticias, carregar_yahoo, dados_demo,
+                            carregar_csv, carregar_diario, carregar_noticias, carregar_yahoo, dados_demo,
                             preparar)
 
 
@@ -329,21 +330,55 @@ class Notificador:
 # Modos: replay (dados históricos) e ao vivo
 # --------------------------------------------------------------------------- #
 def replay(bruto: pd.DataFrame, dia_txt: str | None, cfg: Config, regras: Regras,
-           noticias: pd.DatetimeIndex, notif: Notificador) -> list[Evento]:
-    df = preparar(bruto, cfg)
+           noticias: pd.DatetimeIndex, notif: Notificador, diario=None,
+           todos: bool = False) -> list[Evento]:
+    df = preparar(bruto, cfg, diario)
     if df.empty:
         sys.exit("Não há velas no horário de Nova Iorque (09:30-16:00 ET). Confirma o --tz.")
     dias = sorted(df["dia"].unique())
-    alvo = pd.Timestamp(dia_txt).date() if dia_txt else dias[-1]
-    if alvo not in dias:
-        sys.exit(f"Não há dados para {alvo}. Dias disponíveis: {dias[0]} a {dias[-1]}.")
-    print(f"Replay de {alvo} (velas de 5 min, hora de Lisboa). Capital {pt(cfg.capital, 0)} USD.")
-    eventos = analisar_dia(df[df["dia"] == alvo], cfg, regras, noticias, cfg.capital)
-    for ev in eventos:
-        notif.enviar(ev)
-    if not any(e.tipo == "sinal" for e in eventos):
-        print("\nNenhum setup válido neste dia. Não operar também é uma decisão.")
+    if todos:
+        escolhidos = dias
+    else:
+        alvo = pd.Timestamp(dia_txt).date() if dia_txt else dias[-1]
+        if alvo not in dias:
+            sys.exit(f"Não há dados para {alvo}. Dias disponíveis: {dias[0]} a {dias[-1]}.")
+        escolhidos = [alvo]
+    capital, eventos = cfg.capital, []
+    for alvo in escolhidos:
+        print(f"\n========== Replay de {alvo} (velas de 5 min, hora de Lisboa) · "
+              f"capital {pt(capital, 0)} USD ==========")
+        evs = analisar_dia(df[df["dia"] == alvo], cfg, regras, noticias, capital)
+        for ev in evs:
+            notif.enviar(ev)
+        if not any(e.tipo == "sinal" for e in evs):
+            print("\nNenhum setup válido neste dia. Não operar também é uma decisão.")
+        capital += sum(e.dados["resultado_usd"] for e in evs if e.tipo == "saida")
+        eventos += evs
+    if todos:
+        _resumo(eventos, cfg.capital, capital)
     return eventos
+
+
+def _resumo(eventos: list[Evento], cap_ini: float, cap_fim: float) -> None:
+    saidas = [e.dados for e in eventos if e.tipo == "saida"]
+    fora = [e for e in eventos if e.tipo == "fora_regras"]
+    print("\n" + "=" * 60 + "\n RESUMO DO REPLAY\n" + "=" * 60)
+    print(f"Sinais válidos (ordens enviadas): {len(saidas)}   |   sinais fora das regras: {len(fora)}")
+    if saidas:
+        r = [s["resultado_R"] for s in saidas]
+        print(f"Ganhos: {sum(x > 0 for x in r)} · perdas: {sum(x < 0 for x in r)} · "
+              f"R total {sum(r):+.2f} · resultado {cap_fim - cap_ini:+.0f} USD "
+              f"({cap_fim / cap_ini - 1:+.1%})")
+        for s in saidas:
+            print(f"  {s['data']} {s['hora_entrada_lisboa']} {s['setup']:<10} {s['direcao']:<8} "
+                  f"→ {s['motivo_saida']:<16} {s['resultado_usd']:+8.0f} USD ({s['resultado_R']:+.2f}R)")
+    motivos = pd.Series([re.sub(r"\d+ pts", "X pts", e.dados.get("motivo", "").split(" (")[0].split(":")[0])
+                         for e in fora])
+    if len(motivos):
+        print("Porque é que os outros sinais ficaram de fora:")
+        print(motivos.value_counts().to_string())
+    if len(saidas) < 30:
+        print("AVISO: menos de 30 trades — a amostra é pequena e não prova nada.")
 
 
 def ao_vivo(carregar, cfg: Config, regras: Regras, noticias: pd.DatetimeIndex,
@@ -402,6 +437,8 @@ def main() -> None:
     fonte.add_argument("--demo", action="store_true", help="dados sintéticos para testar")
     p.add_argument("--replay", action="store_true", help="corre um dia histórico vela a vela")
     p.add_argument("--dia", help="dia do replay (AAAA-MM-DD); por defeito o último")
+    p.add_argument("--todos", action="store_true", help="replay de todos os dias do ficheiro, com resumo")
+    p.add_argument("--diario", help="CSV de velas diárias para as médias 20/50 e o PDH/PDL (opcional)")
     p.add_argument("--tz", default="UTC", help="fuso das datas do CSV sem fuso (padrão: UTC)")
     p.add_argument("--capital", type=float, default=5000.0, help="capital em USD (padrão: 5000)")
     p.add_argument("--risco", type=float, default=2.0, help="risco por trade em %% (padrão: 2)")
@@ -439,7 +476,7 @@ def main() -> None:
         if not Path(a.csv).exists():
             sys.exit(f"Ficheiro não encontrado: {a.csv}")
         bruto = carregar_csv(a.csv, a.tz)
-    replay(bruto, a.dia, cfg, regras, noticias, notif)
+    replay(bruto, a.dia, cfg, regras, noticias, notif, carregar_diario(a.diario), a.todos)
 
 
 if __name__ == "__main__":

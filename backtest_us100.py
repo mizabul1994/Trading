@@ -194,7 +194,7 @@ def para_5m(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def preparar(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
+def preparar(df: pd.DataFrame, cfg: Config, diario_ext: pd.DataFrame | None = None) -> pd.DataFrame:
     df = df.copy()
     df.index = df.index.tz_convert(NY)
     df = para_5m(df)
@@ -215,6 +215,11 @@ def preparar(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
     # Dados diários: PDH/PDL e viés pelas médias de 20 e 50 do diário
     diario = df.groupby("dia").agg(high=("high", "max"), low=("low", "min"),
                                    close=("close", "last"))
+    if diario_ext is not None and not diario_ext.empty:
+        # histórico diário mais longo (ex.: 6 meses) para as médias 20/50 e o PDH/PDL do 1.º dia;
+        # nos dias com velas de 5 min usa-se o que vem delas
+        antes = diario_ext.loc[~diario_ext.index.isin(diario.index), ["high", "low", "close"]]
+        diario = pd.concat([antes, diario]).sort_index()
     diario["sma20"] = diario["close"].rolling(20).mean()
     diario["sma50"] = diario["close"].rolling(50).mean()
     vies = np.where((diario["close"] > diario["sma20"]) & (diario["sma20"] > diario["sma50"]), 1,
@@ -226,6 +231,17 @@ def preparar(df: pd.DataFrame, cfg: Config) -> pd.DataFrame:
 
     df = df.join(diario[["pdh", "pdl", "vies"]], on="dia")
     return df
+
+
+def carregar_diario(caminho: str | None) -> pd.DataFrame | None:
+    """CSV de velas diárias (data, open, high, low, close) para o viés e o PDH/PDL."""
+    if not caminho:
+        return None
+    d = pd.read_csv(caminho)
+    d.columns = [str(c).strip().lower() for c in d.columns]
+    col = next(c for c in d.columns if any(w in c for w in ("date", "data", "time")))
+    d.index = pd.to_datetime(d[col].astype(str).str[:10]).dt.date
+    return d[["high", "low", "close"]].astype(float)
 
 
 def carregar_noticias(caminho: str | None) -> pd.DatetimeIndex:
@@ -522,6 +538,7 @@ def main() -> None:
     p.add_argument("--setups", default="orb,vwap,falso", help="lista: orb,vwap,falso")
     p.add_argument("--sem-vies", action="store_true", help="ignora o viés das médias 20/50 do diário")
     p.add_argument("--noticias", help="CSV com datas/horas (Lisboa) de notícias de impacto alto")
+    p.add_argument("--diario", help="CSV de velas diárias para as médias 20/50 e o PDH/PDL (opcional)")
     p.add_argument("--saida", default="trades_backtest.csv", help="CSV com a lista de trades")
     p.add_argument("--grafico", nargs="?", const="curva_capital.png",
                    help="grava a curva de capital em PNG")
@@ -542,7 +559,7 @@ def main() -> None:
             sys.exit(f"Ficheiro não encontrado: {a.csv}")
         bruto = carregar_csv(a.csv, a.tz)
 
-    df = preparar(bruto, cfg)
+    df = preparar(bruto, cfg, carregar_diario(a.diario))
     if df.empty:
         sys.exit("Não há velas dentro do horário de Nova Iorque (09:30-16:00 ET). Confirma o --tz.")
 

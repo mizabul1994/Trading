@@ -92,12 +92,17 @@ python robo_us100.py --demo --replay
 # Rever um dia real a partir de um CSV (Dukascopy, TradingView...)
 python robo_us100.py --csv dados/us100_5m.csv --tz UTC --replay --dia 2026-11-20
 
+# Todos os dias do ficheiro, com resumo; --diario junta velas diárias para o viés 20/50
+python robo_us100.py --csv dados/nq_5m.csv --diario dados/nq_diario.csv --replay --todos --ajuste -55
+
 # Ao vivo: liga antes das 14:30 e deixa a correr
 python robo_us100.py --yahoo ^NDX --capital 5000 --noticias noticias.csv
 
 # Com o futuro NQ (dá dados fora de horas), convertido para o CFD
 python robo_us100.py --yahoo NQ=F --ajuste -55
 ```
+
+`--diario` (também no backtest) aceita um CSV com `data,open,high,low,close`: serve quando as velas de 5 min cobrem poucas semanas e não chegam para a média de 50 dias.
 
 `--ajuste` soma pontos a todos os preços para os pôr ao nível do CFD. Calibra-o com um print da app: diferença = preço do US100 na app − preço da fonte. Os dados do Yahoo podem chegar com atraso; confirma sempre o preço na app antes de colocar a ordem.
 
