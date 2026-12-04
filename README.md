@@ -43,6 +43,16 @@ python backtest_us100.py --csv dados.csv --capital 5000 --setups orb,falso --sem
 ```
 
 ### Onde arranjar dados
+- **Kaggle** (grátis, quase 9 anos de velas de 5 min do CFD NAS100, nov. 2016 – out. 2025):
+  ```python
+  import kagglehub
+  path = kagglehub.dataset_download("novandraanugrah/nasdaq-100-nas100-historical-price-data")
+  ```
+  O ficheiro `5m_data.csv` está na hora do servidor MetaTrader (GMT+2/+3, a abertura de NY cai às 16:30), por isso usa `--tz Europe/Athens`:
+  ```bash
+  python backtest_us100.py --csv <path>/5m_data.csv --tz Europe/Athens --grafico
+  python robo_us100.py --csv <path>/5m_data.csv --tz Europe/Athens --replay --todos
+  ```
 - **Dukascopy** (grátis): Historical Data Feed → instrumento *USA 100 Tech Index* (USATECHIDXUSD), velas de 1 ou 5 min, em formato CSV e hora GMT. O script lê esse formato diretamente; se os dados vierem em 1 min, converte-os para 5 min.
 - **TradingView**: exportar os dados do gráfico (*Export chart data*); a coluna `time` em unix é lida automaticamente.
 - Qualquer CSV com colunas de data/hora, open, high, low, close e, se houver, volume. Se as datas não tiverem fuso, indica-o com `--tz` (ex.: `--tz Europe/Lisbon`).
@@ -123,3 +133,15 @@ Cada sinal (entrado ou fora das regras) e cada saída ficam em `registo_robo.csv
 ```bash
 python -m pytest -q
 ```
+
+### Resultados com dados reais (Kaggle, mar. 2017 – set. 2025, spread 3,5 pts)
+
+| Teste | Trades | Acerto | R médio | Capital 5.000 USD → | Drawdown máx. |
+|---|---|---|---|---|---|
+| Backtest (janelas 14:45–16:30 e 19:30–20:50) | 988 | 50% | −0,07R | 1.108 USD | −80% |
+| Robô com as regras do plano (15:00–16:30, velas ≤ 40 pts) | 362 | 50% | −0,08R | 2.591 USD | −56% |
+| Robô sem filtro de velas | 527 | 49% | −0,11R | 1.447 USD | −72% |
+| Robô + power hour | 568 | 50% | −0,08R | 1.845 USD | −66% |
+| Robô com as regras do plano, **sem spread** | 362 | — | +0,003R | — | — |
+
+Leitura: antes de custos, os sinais ficam em zero (+0,003R por trade); o spread de 3,5 pts tira ~0,09R a cada trade e torna a estratégia perdedora. Só 2023 e 2025 deram resultado positivo, o que é pouco para confiar. **Com as regras atuais, a estratégia não tem vantagem estatística**: o robô serve para disciplina e execução, não é (ainda) uma fonte de lucro.
