@@ -145,3 +145,35 @@ python -m pytest -q
 | Robô com as regras do plano, **sem spread** | 362 | — | +0,003R | — | — |
 
 Leitura: antes de custos, os sinais ficam em zero (+0,003R por trade); o spread de 3,5 pts tira ~0,09R a cada trade e torna a estratégia perdedora. Só 2023 e 2025 deram resultado positivo, o que é pouco para confiar. **Com as regras atuais, a estratégia não tem vantagem estatística**: o robô serve para disciplina e execução, não é (ainda) uma fonte de lucro.
+
+## Robô do ouro (`robo_ouro.py`)
+
+Robô de sinais e backtest para o CFD de ouro (XAU/USD) em velas de 5 min, com a mesma gestão de risco do US100 (2% por trade, um trade de cada vez, paragem com 2 perdas seguidas ou −4%, tudo fechado antes das 20:55 de Lisboa).
+
+| Setup | Range | Entrada (Lisboa) | Stop |
+|---|---|---|---|
+| **LONDRES** | Range asiático 00:00–08:00 | 1.º fecho de 5m fora do range, 08:00–11:00 | Lado oposto (ou meio) do range |
+| **NY** | Primeiros 15 min de Nova Iorque | 1.º fecho fora do range, até às 17:00 | Lado oposto (ou meio) do range |
+
+O ouro passou de ~1.200 para ~4.800 USD, por isso o stop mede-se pela volatilidade: só entra se o stop estiver entre 0,10 e 0,60 do ATR diário de 14 dias. O spread por defeito é 0,02% do preço (`--spread-pct`, ou `--spread` em USD). O ticket assume que 1 unidade = 1 USD por cada 1 USD de movimento: confirma na app.
+
+```bash
+# Dados: Kaggle "novandraanugrah/xauusd-gold-price-historical-data-2004-2024" (XAU_5m_data.csv, hora GMT+2/+3)
+python robo_ouro.py --csv XAU_5m_data.csv --tz Europe/Athens --backtest --inicio 2015-01-01
+python robo_ouro.py --csv XAU_5m_data.csv --tz Europe/Athens --validar        # escolhe em 2015–2021, testa em 2022+
+python robo_ouro.py --csv XAU_5m_data.csv --tz Europe/Athens --replay --dia 2026-01-02 --alvo 3 --sem-parcial
+python robo_ouro.py --yahoo GC=F --ajuste -20 --alvo 3 --sem-parcial          # ao vivo (calibra o --ajuste com a app)
+```
+
+### Resultados (Kaggle, jan. 2015 – jan. 2026)
+
+Escolha feita só com 2015–2021 (24 combinações de alvo, saída parcial, stop e filtro de tendência); **todas as 24 perderam** dentro da amostra. A melhor (alvo 3R, sem parcial, stop no lado oposto, com filtro de tendência) foi testada uma vez em 2022–2026:
+
+| Período | Trades | Acerto | Ganho / perda média | R médio | Capital 5.000 USD → | Drawdown |
+|---|---|---|---|---|---|---|
+| 2015–2021 (escolha) | 735 | 39,7% | +1,23R / −0,84R | −0,021R | 2.998 (−40%) | −61% |
+| **2022–2026 (teste)** | 453 | 40,4% | +1,21R / −0,85R | **−0,017R** | **3.772 (−25%)** | −42% |
+| 2022–2026 com spread de 0,01% | 453 | 41,1% | +1,26R / −0,86R | +0,010R | 4.808 (−4%) | −33% |
+| 2022–2026 sem spread | 453 | — | — | +0,040R | — | — |
+
+As compras do setup LONDRES pareciam boas em 2015–2021 (+0,05R) e 2022–2026 (+0,08R), mas falharam em 2008–2014, um período nunca usado (−0,03R): é ruído, não vantagem. **Conclusão: antes de custos há uma vantagem mínima (+0,04R por trade) que o spread do CFD anula. Não usar com dinheiro real.**

@@ -110,6 +110,11 @@ def _ler_datas(serie: pd.Series, tz_origem: str) -> pd.DatetimeIndex:
         return pd.DatetimeIndex(dt).tz_localize(tz_origem, ambiguous="NaT",
                                                 nonexistent="NaT")
 
+    if re.match(r"^\d{4}\.\d{2}\.\d{2} \d{2}:\d{2}", exemplo):         # MetaTrader: 2025.10.01 07:10(:00)
+        fmt = "%Y.%m.%d %H:%M:%S" if exemplo.count(":") == 2 else "%Y.%m.%d %H:%M"
+        dt = pd.to_datetime(s, format=fmt)
+        return pd.DatetimeIndex(dt).tz_localize(tz_origem, ambiguous="NaT", nonexistent="NaT")
+
     dt = pd.to_datetime(s, format="mixed", utc=False)
     idx = pd.DatetimeIndex(dt)
     if idx.tz is None:
@@ -118,7 +123,10 @@ def _ler_datas(serie: pd.Series, tz_origem: str) -> pd.DatetimeIndex:
 
 
 def carregar_csv(caminho: str, tz_origem: str = "UTC") -> pd.DataFrame:
-    df = pd.read_csv(caminho, sep=None, engine="python")
+    with open(caminho, encoding="utf-8", errors="replace") as f:
+        cabecalho = f.readline()
+    sep = max([",", ";", "\t"], key=cabecalho.count)      # vírgula, ponto e vírgula ou tab (MetaTrader)
+    df = pd.read_csv(caminho, sep=sep)
     df.columns = [str(c).strip() for c in df.columns]
     minusc = {c.lower(): c for c in df.columns}
 
